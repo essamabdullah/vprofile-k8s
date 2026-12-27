@@ -1,0 +1,29 @@
+---
+# Kubernetes minor version for the pkgs.k8s.io repository (guide: v1.38).
+k8s_version: "1.38"
+
+# API endpoint: HAProxy on every master listens on api_lb_port and forwards
+# to kube-apiserver on 6443. vip_hostname / vip_address come from inventory.
+api_lb_port: 8443
+control_plane_endpoint: "{{ vip_hostname }}:{{ api_lb_port }}"
+
+# Extra names/IPs for the API certificate (VIP, its floating IP). Comes from
+# the Terraform inventory as a comma-separated string.
+api_cert_extra_sans: "{{ (api_extra_sans | default('')).split(',') | select | list + [vip_hostname] }}"
+
+# Pod network. Must not overlap the node subnet (192.168.100.0/24) or the
+# service CIDR (10.96.0.0/12). Calico's own default 192.168.0.0/16 WOULD
+# overlap the node subnet, so it is overridden.
+pod_network_cidr: "10.244.0.0/16"
+
+# Calico release, take the current one from
+# https://docs.tigera.io/calico/latest/getting-started/kubernetes/self-managed-onprem/onpremises
+calico_version: "v3.31.0"
+# Always VXLAN: OpenStack port security drops un-encapsulated pod traffic.
+calico_encapsulation: "VXLAN"
+
+# keepalived. The interface defaults to the node's default-route NIC.
+keepalived_interface: "{{ ansible_default_ipv4.interface }}"
+keepalived_router_id: 51
+# Set your own (8 chars max), e.g. in group_vars or with -e.
+keepalived_auth_pass: "k8sVIP01"

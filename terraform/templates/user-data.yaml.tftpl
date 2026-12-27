@@ -1,0 +1,76 @@
+#cloud-config
+# Rendered by Terraform once per node. Automates "Step 1. Prepare the OS"
+# from the cluster guide: hostname, /etc/hosts, swap off, kernel modules,
+# sysctl. containerd and kubeadm (steps 2-3) are left to the guide or to
+# a later Ansible run. Login is the image default "ubuntu" user with the
+# Nova key pair.
+hostname: ${hostname}
+manage_etc_hosts: false
+timezone: ${timezone}
+
+users:
+  - default
+
+%{ if console_password != "" ~}
+# Console-only password for the default "ubuntu" user. SSH stays key-only.
+chpasswd:
+  expire: false
+  users:
+    - name: ubuntu
+      password: ${jsonencode(console_password)}
+      type: text
+%{ endif ~}
+ssh_pwauth: false
+package_update: true
+package_upgrade: true
+packages:
+  - qemu-guest-agent
+  - chrony
+  - curl
+  - gpg
+  - ca-certificates
+  - apt-transport-https
+
+write_files:
+  - path: /etc/hosts
+    owner: root:root
+    permissions: "0644"
+    content: |
+      127.0.0.1 localhost
+      ::1       localhost ip6-localhost ip6-loopback
+      ${vip_address} ${vip_hostname}
+%{ for name, ip in hosts ~}
+      ${ip} ${name}
+%{ endfor ~}
+  - path: /etc/modules-load.d/k8s.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      overlay
+      br_netfilter
+  - path: /etc/sysctl.d/k8s.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      net.ipv4.ip_forward = 1
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+%{ if length(dns_servers) > 0 ~}
+  - path: /etc/systemd/resolved.conf.d/10-k8s-dns.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Resolve]
+      DNS=${join(" ", dns_servers)}
+%{ endif ~}
+
+runcmd:
+  - swapoff -a
+  - sed -i '/ swap / s/^/#/' /etc/fstab
+  - modprobe overlay
+  - modprobe br_netfilter
+  - sysctl --system
+%{ if length(dns_servers) > 0 ~}
+  - systemctl restart systemd-resolved
+%{ endif ~}
+  - systemctl enable --now qemu-guest-agent chrony

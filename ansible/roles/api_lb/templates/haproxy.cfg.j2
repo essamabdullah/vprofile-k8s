@@ -1,0 +1,30 @@
+# Managed by Ansible
+global
+    log /dev/log local0
+    maxconn 4000
+    daemon
+
+defaults
+    log     global
+    mode    tcp
+    option  tcplog
+    timeout connect 5s
+    timeout client  1h
+    timeout server  1h
+
+frontend apiserver
+    bind *:{{ api_lb_port }}
+    mode tcp
+    option tcplog
+    default_backend apiserverbackend
+
+backend apiserverbackend
+    option httpchk
+    http-check connect ssl
+    http-check send meth GET uri /healthz
+    http-check expect status 200
+    mode tcp
+    balance roundrobin
+{% for h in groups['control_plane'] %}
+    server {{ h }} {{ hostvars[h].ansible_host }}:6443 check verify none
+{% endfor %}

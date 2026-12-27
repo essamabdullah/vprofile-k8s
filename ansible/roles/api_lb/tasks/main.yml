@@ -1,0 +1,51 @@
+---
+# Guide step 4.
+- name: Install keepalived and HAProxy
+  ansible.builtin.apt:
+    name: [keepalived, haproxy]
+    state: present
+
+- name: HAProxy config
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    mode: "0644"
+    validate: haproxy -c -f %s
+  notify: Restart haproxy
+
+- name: API health check script
+  ansible.builtin.copy:
+    dest: /etc/keepalived/check_apiserver.sh
+    mode: "0755"
+    content: |
+      #!/bin/sh
+      # Fails while no API server answers locally; before kubeadm init every
+      # node fails equally, so the VIP still stays on the highest priority.
+      curl -sfk --max-time 2 https://localhost:{{ api_lb_port }}/healthz -o /dev/null || exit 1
+  notify: Restart keepalived
+
+- name: Keepalived config
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    mode: "0640"
+  notify: Restart keepalived
+
+- name: Start HAProxy and keepalived
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [haproxy, keepalived]
+
+- name: Flush handlers so the VIP is up before kubeadm init
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the VIP to appear on one master
+  ansible.builtin.command: ping -c1 -W2 {{ vip_address }}
+  register: vip_ping
+  until: vip_ping.rc == 0
+  retries: 15
+  delay: 2
+  changed_when: false
+  run_once: true

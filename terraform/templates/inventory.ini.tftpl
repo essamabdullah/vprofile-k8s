@@ -1,0 +1,28 @@
+[control_plane]
+%{ for name, n in nodes ~}
+%{ if n.role == "control-plane" ~}
+${name} ansible_host=${n.ip} vrrp_priority=${110 - index([for k, v in nodes : k if v.role == "control-plane"], name)}
+%{ endif ~}
+%{ endfor ~}
+
+[workers]
+%{ for name, n in nodes ~}
+%{ if n.role == "worker" ~}
+${name} ansible_host=${n.ip}
+%{ endif ~}
+%{ endfor ~}
+
+[masters:children]
+control_plane
+
+[k8s:children]
+control_plane
+workers
+
+[k8s:vars]
+ansible_user=${admin_user}
+api_vip=${vip_address}
+iface=ens3
+vip_address=${vip_address}
+vip_hostname=${vip_hostname}
+api_extra_sans=${api_extra_sans}

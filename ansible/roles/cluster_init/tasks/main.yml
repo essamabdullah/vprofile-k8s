@@ -1,0 +1,30 @@
+---
+# Guide step 5, on the first master only.
+- name: Check whether the cluster already exists
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: admin_conf
+
+- name: Kubeadm init
+  ansible.builtin.command: >
+    kubeadm init
+    --control-plane-endpoint {{ control_plane_endpoint }}
+    --upload-certs
+    --pod-network-cidr {{ pod_network_cidr }}
+    --apiserver-advertise-address {{ ansible_host }}
+    {% for san in api_cert_extra_sans %}--apiserver-cert-extra-sans {{ san }} {% endfor %}
+  when: not admin_conf.stat.exists
+  register: kubeadm_init
+  changed_when: true
+
+- name: Kubectl config for the ubuntu user
+  ansible.builtin.shell: |
+    install -d -o {{ ansible_user }} -g {{ ansible_user }} -m 0700 /home/{{ ansible_user }}/.kube
+    install -o {{ ansible_user }} -g {{ ansible_user }} -m 0600 /etc/kubernetes/admin.conf /home/{{ ansible_user }}/.kube/config
+  changed_when: false
+
+- name: Copy admin kubeconfig to this machine (./artifacts/admin.conf)
+  ansible.builtin.fetch:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ playbook_dir }}/artifacts/admin.conf"
+    flat: true

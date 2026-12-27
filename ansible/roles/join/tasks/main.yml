@@ -1,0 +1,44 @@
+---
+# Guide steps 7 and 8. Fresh join credentials are created on the first
+# master every run, so token / certificate expiry never matters.
+- name: Check whether this node already joined
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: Create a worker join command
+  ansible.builtin.command: kubeadm token create --print-join-command --ttl 1h
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: join_cmd
+  changed_when: true
+  when: not kubelet_conf.stat.exists
+
+- name: Upload certificates for control-plane join
+  ansible.builtin.shell: set -o pipefail && kubeadm init phase upload-certs --upload-certs 2>/dev/null | tail -1
+  args:
+    executable: /bin/bash
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  register: cert_key
+  changed_when: true
+  when: not kubelet_conf.stat.exists and join_as_control_plane
+
+- name: Run kubeadm join (control plane)
+  ansible.builtin.command: >
+    {{ join_cmd.stdout }}
+    --control-plane
+    --certificate-key {{ cert_key.stdout }}
+    --apiserver-advertise-address {{ ansible_host }}
+  when: not kubelet_conf.stat.exists and join_as_control_plane
+  changed_when: true
+
+- name: Run kubeadm join (worker)
+  ansible.builtin.command: "{{ join_cmd.stdout }}"
+  when: not kubelet_conf.stat.exists and not join_as_control_plane
+  changed_when: true
+
+- name: Set up kubectl config for the ubuntu user on masters
+  ansible.builtin.shell: |
+    install -d -o {{ ansible_user }} -g {{ ansible_user }} -m 0700 /home/{{ ansible_user }}/.kube
+    install -o {{ ansible_user }} -g {{ ansible_user }} -m 0600 /etc/kubernetes/admin.conf /home/{{ ansible_user }}/.kube/config
+  when: join_as_control_plane
+  changed_when: false

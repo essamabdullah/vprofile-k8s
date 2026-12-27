@@ -1,0 +1,37 @@
+---
+# Guide step 6.
+- name: Check whether the Tigera operator is installed
+  ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf get deployment -n tigera-operator tigera-operator
+  register: tigera_present
+  changed_when: false
+  failed_when: false
+
+- name: Install the Tigera operator
+  ansible.builtin.command: >
+    kubectl --kubeconfig /etc/kubernetes/admin.conf create -f
+    https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/tigera-operator.yaml
+  when: tigera_present.rc != 0
+  changed_when: true
+
+- name: Wait for the operator CRDs
+  ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf wait --for=condition=Established crd/installations.operator.tigera.io --timeout=120s
+  changed_when: false
+
+- name: Calico installation resource
+  ansible.builtin.template:
+    src: calico-installation.yaml.j2
+    dest: /root/calico-installation.yaml
+    mode: "0644"
+
+- name: Apply Calico installation
+  ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf apply -f /root/calico-installation.yaml
+  register: calico_apply
+  changed_when: "'unchanged' not in calico_apply.stdout"
+
+- name: Wait for calico-node pods
+  ansible.builtin.command: kubectl --kubeconfig /etc/kubernetes/admin.conf -n calico-system rollout status daemonset/calico-node --timeout=600s
+  register: calico_wait
+  until: calico_wait.rc == 0
+  retries: 10
+  delay: 15
+  changed_when: false

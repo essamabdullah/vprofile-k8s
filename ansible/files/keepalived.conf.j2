@@ -1,0 +1,31 @@
+global_defs {
+    script_user root
+    enable_script_security
+}
+
+vrrp_script chk_haproxy {
+    script "/usr/bin/systemctl is-active --quiet haproxy"
+    interval 2
+    fall 2
+    rise 2
+}
+
+vrrp_instance KUBE_API {
+    state BACKUP
+    interface {{ iface }}
+    virtual_router_id 51
+    priority {{ vrrp_priority }}
+    advert_int 1
+    unicast_src_ip {{ ansible_host }}
+    unicast_peer {
+{% for h in groups['masters'] if h != inventory_hostname %}
+        {{ hostvars[h].ansible_host }}
+{% endfor %}
+    }
+    virtual_ipaddress {
+        {{ api_vip }}/32
+    }
+    track_script {
+        chk_haproxy
+    }
+}

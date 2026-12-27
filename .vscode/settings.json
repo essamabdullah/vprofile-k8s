@@ -1,0 +1,6 @@
+{
+  "files.associations": {
+    "*.tftpl": "plaintext",
+    "*.yaml.tftpl": "plaintext"
+  }
+}

@@ -1,0 +1,60 @@
+- name: Look for vProfile databases already in the cluster
+  ansible.builtin.command:
+    cmd: >-
+      kubectl --kubeconfig {{ vprofile_kubeconfig }} get deploy -A
+      --field-selector metadata.name=vprodb
+      -o jsonpath={.items[*].metadata.namespace}
+  register: vprofile_existing
+  changed_when: false
+
+- name: Stop if another copy already uses the same MySQL folder
+  ansible.builtin.assert:
+    that: vprofile_existing.stdout.split() | difference([vprofile_namespace]) | length == 0
+    fail_msg: >-
+      vprodb already runs in namespace(s) {{ vprofile_existing.stdout }}.
+      Two MySQL servers must not share /mnt/data/mysql. Remove the old copy first.
+
+- name: Install git
+  ansible.builtin.apt:
+    name: git
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Get the manifests
+  ansible.builtin.git:
+    repo: "{{ vprofile_repo }}"
+    dest: "{{ vprofile_src }}"
+    version: "{{ vprofile_version }}"
+
+- name: Add the namespace and the cluster-specific changes
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ vprofile_src }}/{{ item }}"
+    mode: "0644"
+  loop: [namespace.yml, kustomization.yml]
+
+- name: Apply the manifests
+  ansible.builtin.command:
+    cmd: kubectl --kubeconfig {{ vprofile_kubeconfig }} apply -k {{ vprofile_src }}
+  register: vprofile_apply
+  changed_when: "'created' in vprofile_apply.stdout or 'configured' in vprofile_apply.stdout"
+
+- name: Wait for each deployment
+  ansible.builtin.command:
+    cmd: >-
+      kubectl --kubeconfig {{ vprofile_kubeconfig }} rollout status
+      -n {{ vprofile_namespace }} deploy/{{ item }} --timeout=600s
+  loop: [vprodb, vpromc, vpromq01, vproapp]
+  changed_when: false
+
+- name: Check that the login page answers
+  ansible.builtin.uri:
+    url: "http://{{ ansible_host }}:{{ vprofile_node_port }}/login"
+  register: vprofile_page
+  retries: 20
+  delay: 6
+  until: vprofile_page.status == 200
+
+- name: Show the address
+  ansible.builtin.debug:
+    msg: "Open http://{{ ansible_host }}:{{ vprofile_node_port }}/login"

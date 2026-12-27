@@ -1,0 +1,54 @@
+---
+# Guide step 2.
+- name: Install containerd
+  ansible.builtin.apt:
+    name: containerd
+    state: present
+
+- name: Config directory
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    mode: "0755"
+
+- name: Check for an existing config
+  ansible.builtin.stat:
+    path: /etc/containerd/config.toml
+  register: containerd_cfg
+
+- name: Check whether the config is a full default config
+  ansible.builtin.command: grep -q SystemdCgroup /etc/containerd/config.toml
+  register: containerd_has_cgroup_key
+  changed_when: false
+  failed_when: false
+  when: containerd_cfg.stat.exists
+
+- name: Generate the default config
+  ansible.builtin.shell: containerd config default > /etc/containerd/config.toml
+  when: not containerd_cfg.stat.exists or containerd_has_cgroup_key.rc != 0
+  changed_when: true
+  notify: Restart containerd
+
+- name: Use the systemd cgroup driver
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: 'SystemdCgroup = false'
+    replace: 'SystemdCgroup = true'
+  notify: Restart containerd
+
+- name: Make sure the CRI plugin is not disabled
+  ansible.builtin.replace:
+    path: /etc/containerd/config.toml
+    regexp: '^disabled_plugins = \[.*"cri".*\]'
+    replace: 'disabled_plugins = []'
+  notify: Restart containerd
+
+- name: Confirm SystemdCgroup = true
+  ansible.builtin.command: grep -q 'SystemdCgroup = true' /etc/containerd/config.toml
+  changed_when: false
+
+- name: Enable containerd
+  ansible.builtin.systemd_service:
+    name: containerd
+    enabled: true
+    state: started

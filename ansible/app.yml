@@ -1,0 +1,5 @@
+- name: Deploy vProfile to Kubernetes
+  hosts: control_plane[0]
+  become: true
+  roles:
+    - vprofile

@@ -1,0 +1,8 @@
+vprofile_repo: https://github.com/Gamal-mohammad/iti_cicd.git
+vprofile_version: 0b3ea71a5a2cfd8393f9566421a3391e73778a3f   # fixed commit; change it to deploy a newer one
+vprofile_src: /opt/vprofile
+vprofile_namespace: vprofile
+vprofile_node_port: 30080
+# MySQL keeps its data in a folder on this node, so it must stay there
+vprofile_db_node: k8s-worker-1
+vprofile_kubeconfig: /etc/kubernetes/admin.conf

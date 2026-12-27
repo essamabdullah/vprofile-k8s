@@ -1,0 +1,73 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: {{ vprofile_namespace }}
+
+# The 9 files from the repository (docker-compose.yml is left out on purpose)
+resources:
+  - namespace.yml
+  - app-secret.yml
+  - db-CIP.yml
+  - mc-CIP.yml
+  - rmq-CIP-service.yml
+  - vproapp-service.yml
+  - vprodbdep.yml
+  - mcdep.yml
+  - rmq-dep.yml
+  - vproappdep.yml
+
+patches:
+  # MySQL: stay on one node, and never run two copies on the same data
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: vprodb
+      spec:
+        strategy:
+          type: Recreate
+        template:
+          spec:
+            nodeSelector:
+              kubernetes.io/hostname: {{ vprofile_db_node }}
+  # App: start only when MySQL really accepts connections
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: vproapp
+      spec:
+        template:
+          spec:
+            initContainers:
+              - name: wait-for-mysql
+                image: busybox
+                command: ['sh', '-c', 'until nc -z -w 2 vprodb 3306; do echo waiting for mysql; sleep 3; done']
+  # RabbitMQ: the app calls port 15672, but RabbitMQ listens on 5672
+  - patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: vpromq01
+      spec:
+        ports:
+          - name: amqp-15672
+            port: 15672
+            targetPort: 5672
+            protocol: TCP
+          - name: amqp
+            port: 5672
+            targetPort: 5672
+            protocol: TCP
+  # No cloud load balancer here: use a fixed port on every node
+  - patch: |-
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: vproapp-service
+      spec:
+        type: NodePort
+        ports:
+          - port: 80
+            targetPort: vproapp-port
+            protocol: TCP
+            nodePort: {{ vprofile_node_port }}

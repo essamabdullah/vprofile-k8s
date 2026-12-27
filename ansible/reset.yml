@@ -1,0 +1,24 @@
+---
+# Wipes Kubernetes from every node so site.yml can start over.
+# Destructive: run only with -e confirm_reset=yes
+- name: Reset kubeadm on all nodes
+  hosts: k8s
+  become: true
+  tasks:
+    - name: Require confirmation
+      ansible.builtin.assert:
+        that: confirm_reset | default('no') == 'yes'
+        fail_msg: "Add -e confirm_reset=yes to really reset the cluster."
+
+    - name: Kubeadm reset
+      ansible.builtin.command: kubeadm reset -f
+      changed_when: true
+
+    - name: Remove CNI and kube config leftovers
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/cni/net.d
+        - /root/.kube
+        - "/home/{{ ansible_user }}/.kube"
