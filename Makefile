@@ -34,3 +34,4 @@ status:
 inventory: ## write ansible/inventory.ini from the Terraform output
 	$(TF) output -raw ansible_inventory > ansible/inventory.ini.new
 	mv ansible/inventory.ini.new ansible/inventory.ini
+include tools.mk

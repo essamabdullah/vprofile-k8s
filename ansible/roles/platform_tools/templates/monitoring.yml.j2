@@ -1,0 +1,36 @@
+fullnameOverride: monitoring
+grafana:
+  fullnameOverride: grafana
+  service:
+    type: NodePort
+    nodePort: {{ tools_grafana_port }}
+  deploymentStrategy:
+    type: Recreate
+  persistence:
+    enabled: true
+    storageClassName: {{ tools_storage_class }}
+    size: 2Gi
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    retentionSize: 8GB
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 2Gi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: {{ tools_storage_class }}
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
+# kubeadm lets these answer only on 127.0.0.1, so they would show false alerts
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false

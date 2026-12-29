@@ -1,0 +1,13 @@
+# make tools = Helm, storage, Jenkins, Argo CD, Prometheus + Grafana
+# make awx   = AWX only
+- name: Read the size of the workers
+  hosts: workers
+  gather_facts: true
+  tags: [always]
+  tasks: []
+
+- name: Install platform tools
+  hosts: control_plane[0]
+  become: true
+  roles:
+    - platform_tools

@@ -1,0 +1,72 @@
+- name: Check that the workers have enough memory
+  ansible.builtin.assert:
+    that: worker_gb | float >= tools_min_worker_memory_gb | float
+    fail_msg: "Workers have {{ worker_gb }} GB together; {{ tools_min_worker_memory_gb }} GB is recommended"
+    success_msg: "Workers have {{ worker_gb }} GB together"
+  vars:
+    worker_gb: >-
+      {{ (groups['workers'] | map('extract', hostvars, ['ansible_facts', 'memtotal_mb']) | sum / 1024) | round(1) }}
+  tags: [always]
+
+- name: Create the working folder
+  ansible.builtin.file:
+    path: "{{ tools_dir }}"
+    state: directory
+    mode: "0700"
+  tags: [always]
+
+- name: Download the Helm installer
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/helm/helm/{{ tools_helm_version }}/scripts/get-helm-4"
+    dest: "{{ tools_dir }}/get-helm.sh"
+    mode: "0700"
+  tags: [always]
+
+- name: Install Helm
+  ansible.builtin.command:
+    cmd: "{{ tools_dir }}/get-helm.sh"
+    creates: /usr/local/bin/helm
+  environment:
+    DESIRED_VERSION: "{{ tools_helm_version }}"
+  tags: [always]
+
+- name: Install the storage provider
+  ansible.builtin.command:
+    cmd: >-
+      kubectl --kubeconfig {{ tools_kubeconfig }} apply -f
+      https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ tools_local_path_version }}/deploy/local-path-storage.yaml
+  register: tools_storage
+  changed_when: "'created' in tools_storage.stdout or 'configured' in tools_storage.stdout"
+  when: tools_storage_class == 'local-path'
+  tags: [always]
+
+- name: Install Jenkins
+  ansible.builtin.include_tasks: { file: chart.yml, apply: { tags: [jenkins] } }
+  vars: { tool: jenkins }
+  tags: [jenkins]
+
+- name: Install Argo CD
+  ansible.builtin.include_tasks: { file: chart.yml, apply: { tags: [argocd] } }
+  vars: { tool: argocd }
+  tags: [argocd]
+
+- name: Install Prometheus and Grafana
+  ansible.builtin.include_tasks: { file: chart.yml, apply: { tags: [monitoring] } }
+  vars: { tool: monitoring }
+  tags: [monitoring]
+
+- name: Install AWX
+  tags: [awx, never]
+  block:
+    - name: Install the AWX operator
+      ansible.builtin.include_tasks: { file: chart.yml, apply: { tags: [awx] } }
+      vars: { tool: awx }
+
+    - name: Wait until the operator has started AWX
+      ansible.builtin.command:
+        cmd: kubectl --kubeconfig {{ tools_kubeconfig }} rollout status -n awx deploy/awx-web --timeout=60s
+      register: tools_awx
+      until: tools_awx.rc == 0
+      retries: 30
+      delay: 30
+      changed_when: false

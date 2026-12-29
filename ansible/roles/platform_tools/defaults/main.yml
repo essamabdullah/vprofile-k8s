@@ -1,0 +1,37 @@
+tools_kubeconfig: /etc/kubernetes/admin.conf
+tools_dir: /opt/platform-tools
+tools_helm_version: v4.3.3
+tools_min_worker_memory_gb: 10     # all workers together
+
+# Storage: a folder on the worker where the pod runs
+tools_local_path_version: v0.0.39
+tools_storage_class: local-path
+
+tools_charts:
+  jenkins:
+    namespace: jenkins
+    chart: jenkins
+    repo: https://charts.jenkins.io
+    version: 5.17.0
+  argocd:
+    namespace: argocd
+    chart: argo-cd
+    repo: https://argoproj.github.io/argo-helm
+    version: 10.20.14
+  monitoring:
+    namespace: monitoring
+    chart: kube-prometheus-stack
+    repo: https://prometheus-community.github.io/helm-charts
+    version: 96.11.1
+  awx:
+    namespace: awx
+    chart: awx-operator
+    repo: https://ansible-community.github.io/awx-operator-helm
+    version: 3.2.1
+
+# 30080 is already used by vProfile
+tools_jenkins_port: 30081
+tools_grafana_port: 30082
+tools_awx_port: 30084
+tools_argocd_http_port: 30085
+tools_argocd_https_port: 30443

@@ -1,0 +1,10 @@
+server:
+  service:
+    type: NodePort
+    nodePortHttp: {{ tools_argocd_http_port }}
+    nodePortHttps: {{ tools_argocd_https_port }}
+# Only needed for single sign-on and alerts
+dex:
+  enabled: false
+notifications:
+  enabled: false

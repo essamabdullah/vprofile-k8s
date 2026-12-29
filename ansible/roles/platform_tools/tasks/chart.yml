@@ -1,0 +1,24 @@
+- name: "Write settings for {{ tool }}"
+  ansible.builtin.template:
+    src: "{{ tool }}.yml.j2"
+    dest: "{{ tools_dir }}/{{ tool }}.yml"
+    mode: "0600"
+
+- name: "Install or update {{ tool }}"
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/helm
+      - upgrade
+      - --install
+      - "{{ tool }}"
+      - "{{ tools_charts[tool].chart }}"
+      - "--repo={{ tools_charts[tool].repo }}"
+      - "--version={{ tools_charts[tool].version }}"
+      - "--namespace={{ tools_charts[tool].namespace }}"
+      - --create-namespace
+      - "--values={{ tools_dir }}/{{ tool }}.yml"
+      - --timeout=15m
+      - --wait
+  environment:
+    KUBECONFIG: "{{ tools_kubeconfig }}"
+  changed_when: true

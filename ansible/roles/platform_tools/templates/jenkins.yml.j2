@@ -1,0 +1,10 @@
+controller:
+  serviceType: NodePort
+  nodePort: {{ tools_jenkins_port }}
+  jenkinsUrl: http://{{ ansible_host }}:{{ tools_jenkins_port }}/
+  resources:
+    requests: { cpu: 100m, memory: 768Mi }
+    limits: { cpu: "2", memory: 2Gi }
+persistence:
+  storageClass: {{ tools_storage_class }}
+  size: 10Gi
